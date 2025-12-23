@@ -27,6 +27,6 @@ jobs:
           cmake -DCMAKE_BUILD_TYPE=Release -S . -B build -A Win32
       - name: Build
         shell: cmd
+        # https://stackoverflow.com/a/19026241
         run: |
-          # https://stackoverflow.com/a/19026241
           cmake --build build --config Release
