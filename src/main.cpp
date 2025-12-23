@@ -67,7 +67,7 @@ namespace globals
     /* Hairpin Fix Variables */
     DWORD g_NewServerAddress;     // Hairpin server address to be overriden with.
     DWORD g_HairpinReturnAddress; // Hairpin return address to allow the code cave to return properly.
-};                                // namespace globals
+}; // namespace globals
 
 namespace sslState
 {
@@ -445,15 +445,7 @@ std::unique_ptr<mbedtls_x509_crt> build_windows_ca_chain()
     return ca_chain;
 }
 
-/**
- * @brief Main program entrypoint.
- *
- * @param argc      The count of arguments being passed to this application on launch.
- * @param argv      Pointer to array of argument data.
- *
- * @return 1 on error, 0 on success.
- */
-int __cdecl main(int argc, char* argv[])
+int run(int argc, char* argv[])
 {
     argparse::ArgumentParser args("xiloader", XILOADER_VERSION_STRING);
 
@@ -543,9 +535,7 @@ int __cdecl main(int argc, char* argv[])
         std::cerr << err.what() << std::endl;
         std::cerr << args;
 
-        std::cout << "Press enter to close the window.";
-        std::cin.get();
-        exit(1);
+        return 1;
     }
 
     if (args.is_used("--lang"))
@@ -570,7 +560,7 @@ int __cdecl main(int argc, char* argv[])
     if (!macAddressOpt.has_value())
     {
         xiloader::console::output(xiloader::color::error, "Could not load necessary information.");
-        exit(1);
+        return 1;
     }
     globals::g_MacAddress = macAddressOpt.value();
 
@@ -677,9 +667,29 @@ int __cdecl main(int argc, char* argv[])
         if (xiloader::network::CreateAuthConnection(&sock, std::to_string(globals::g_AuthPort).c_str()))
         {
             /* Attempt to verify the users account info.. */
-            while (!xiloader::network::AuthRequest(&sock))
+            while (true)
             {
-                Sleep(10);
+                const auto result = xiloader::network::AuthRequest(&sock);
+                if (result == xiloader::AuthResult::Success)
+                {
+                    break;
+                }
+                else if (result == xiloader::AuthResult::TokenError)
+                {
+                    // Use separate return code to indicate an error with the provided token.
+                    return 5;
+                }
+                else if (result == xiloader::AuthResult::ConnectionLost)
+                {
+                    Sleep(2000);
+                    exit(1);
+                }
+                else
+                {
+                    // Wait a bit before retrying
+                    Sleep(10);
+                    continue;
+                }
             }
 
             /* Start hairpin hack thread if required.. */
@@ -793,4 +803,24 @@ int __cdecl main(int argc, char* argv[])
     Sleep(1000);
 
     return ERROR_SUCCESS;
+}
+
+/**
+ * @brief Main program entrypoint.
+ *
+ * @param argc      The count of arguments being passed to this application on launch.
+ * @param argv      Pointer to array of argument data.
+ *
+ * @return 1 on error, 0 on success.
+ */
+int __cdecl main(int argc, char* argv[])
+{
+    const auto ret_val = run(argc, argv);
+    if (ret_val != ERROR_SUCCESS)
+    {
+        std::cout << "Press enter to close the window.";
+        std::cin.get();
+    }
+
+    return ret_val;
 }

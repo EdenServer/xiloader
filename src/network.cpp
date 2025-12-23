@@ -396,7 +396,7 @@ namespace xiloader
         }
     }
 
-    enum class AuthResult : uint8_t
+    enum class ServerAuthResult : uint8_t
     {
         LoginSuccess                = 0x01,
         LoginError                  = 0x02,
@@ -418,7 +418,7 @@ namespace xiloader
      *
      * @return True on success, false otherwise.
      */
-    bool network::AuthRequest(datasocket* sock)
+    AuthResult network::AuthRequest(datasocket* sock)
     {
         constexpr size_t BUFFER_SIZE = 1024;
 
@@ -453,7 +453,7 @@ namespace xiloader
 
         if (action == AuthAction::None)
         {
-            return false;
+            return AuthResult::Retry;
         }
 
         bool didLoginWithToken = true;
@@ -496,12 +496,12 @@ namespace xiloader
             if (globals::g_Username.length() > globals::g_Username_MaxLen)
             {
                 xiloader::console::output(xiloader::color::error, "Failed to login. Username is too long.");
-                return false;
+                return AuthResult::Retry;
             }
             if (globals::g_Username.length() < globals::g_Username_MinLen)
             {
                 xiloader::console::output(xiloader::color::error, "Failed to login. Username is too short.");
-                return false;
+                return AuthResult::Retry;
             }
 
             static_assert(globals::g_Username_MaxLen == 32);
@@ -511,12 +511,12 @@ namespace xiloader
             if (globals::g_Password.length() > globals::g_Password_MaxLen)
             {
                 xiloader::console::output(xiloader::color::error, "Failed to login. Password is too long.");
-                return false;
+                return AuthResult::Retry;
             }
             if (globals::g_Password.length() < globals::g_Password_MinLen)
             {
                 xiloader::console::output(xiloader::color::error, "Failed to login. Password is too short.");
-                return false;
+                return AuthResult::Retry;
             }
 
             static_assert(globals::g_Password_MaxLen == 32);
@@ -542,7 +542,7 @@ namespace xiloader
             {
                 // Invalid token
                 xiloader::console::output(xiloader::color::error, "Failed to login. Auth token could not be decoded.");
-                return false;
+                return AuthResult::Retry;
             }
 
             // Set length of auth token bytes
@@ -557,7 +557,7 @@ namespace xiloader
             {
                 // Token too long
                 xiloader::console::output(xiloader::color::error, "Failed to login. Auth token too long.");
-                return false;
+                return AuthResult::Retry;
             }
 
             memcpy(sendBuffer + startOffset, globals::g_AuthTokenBytes.data(), globals::g_AuthTokenBytes.size());
@@ -568,7 +568,7 @@ namespace xiloader
         {
             // Invalid auth method
             xiloader::console::output(xiloader::color::error, "Failed to login. No valid authentication method was provided.");
-            return false;
+            return AuthResult::Retry;
         }
 
         // Request-specific content starts at byte 0x40
@@ -584,7 +584,7 @@ namespace xiloader
                 if (globals::g_Email.length() > globals::g_Email_MaxLen)
                 {
                     xiloader::console::output(xiloader::color::error, "Failed to create account. E-mail is too long.");
-                    return false;
+                    return AuthResult::Retry;
                 }
 
                 static_assert(globals::g_Email_MaxLen == 64);
@@ -599,12 +599,12 @@ namespace xiloader
                 if (globals::g_NewPassword.length() > globals::g_Password_MaxLen)
                 {
                     xiloader::console::output(xiloader::color::error, "Failed to change password. New password is too long.");
-                    return false;
+                    return AuthResult::Retry;
                 }
                 if (globals::g_NewPassword.length() < globals::g_Password_MinLen)
                 {
                     xiloader::console::output(xiloader::color::error, "Failed to change password. New password is too short.");
-                    return false;
+                    return AuthResult::Retry;
                 }
 
                 static_assert(globals::g_Password_MaxLen == 32);
@@ -616,7 +616,7 @@ namespace xiloader
             }
             default:
             {
-                return false;
+                return AuthResult::Retry;
             }
         }
 
@@ -631,14 +631,13 @@ namespace xiloader
         {
             // Connection was closed
             xiloader::console::output(xiloader::color::error, "Connection lost with server. Closing...");
-            Sleep(1000);
-            exit(1);
+            return AuthResult::ConnectionLost;
         }
 
         // Handle the obtained result
-        switch (static_cast<AuthResult>(recvBuffer[0]))
+        switch (static_cast<ServerAuthResult>(recvBuffer[0]))
         {
-            case AuthResult::LoginSuccess:
+            case ServerAuthResult::LoginSuccess:
             {
                 if (!didLoginWithToken)
                 {
@@ -652,14 +651,14 @@ namespace xiloader
                 globals::g_PolPort       = ref<uint16_t>(recvBuffer, 17);
                 globals::g_LoginViewPort = ref<uint16_t>(recvBuffer, 19);
 
-                return true;
+                return AuthResult::Success;
             }
-            case AuthResult::LoginError:
+            case ServerAuthResult::LoginError:
             {
                 xiloader::console::output(xiloader::color::error, "Failed to login. Invalid username or password.");
-                return false;
+                return AuthResult::Retry;
             }
-            case AuthResult::LoginTokenError:
+            case ServerAuthResult::LoginTokenError:
             {
                 xiloader::console::output(xiloader::color::error, "Failed to login. Invalid auth token.");
 
@@ -669,42 +668,40 @@ namespace xiloader
                     std::remove(globals::g_AuthTokenFile.c_str());
                 }
 
-                // Exit with error code indicating invalid auth token
-                Sleep(1000);
-                exit(5);
+                return AuthResult::TokenError;
             }
-            case AuthResult::CreateAccountSuccess:
+            case ServerAuthResult::CreateAccountSuccess:
             {
                 xiloader::console::output(xiloader::color::success, "Account successfully created!");
-                return false;
+                return AuthResult::Retry;
             }
-            case AuthResult::CreateAccountError:
+            case ServerAuthResult::CreateAccountError:
             {
                 xiloader::console::output(xiloader::color::error, "Failed to create the new account.");
-                return false;
+                return AuthResult::Retry;
             }
-            case AuthResult::CreateAccountErrorNameTaken:
+            case ServerAuthResult::CreateAccountErrorNameTaken:
             {
                 xiloader::console::output(xiloader::color::error, "Failed to create the new account. Username already taken.");
-                return false;
+                return AuthResult::Retry;
             }
 
-            case AuthResult::ChangePasswordSuccess:
+            case ServerAuthResult::ChangePasswordSuccess:
             {
                 xiloader::console::output(xiloader::color::success, "Password updated successfully!");
                 std::cout << std::endl;
                 globals::g_Password.clear();
-                return false;
+                return AuthResult::Retry;
             }
-            case AuthResult::ChangePasswordError:
+            case ServerAuthResult::ChangePasswordError:
             {
                 xiloader::console::output(xiloader::color::error, "Failed to change password.");
                 std::cout << std::endl;
                 globals::g_Password.clear();
-                return false;
+                return AuthResult::Retry;
             }
 
-            case AuthResult::GenAuthTokenSuccess:
+            case ServerAuthResult::GenAuthTokenSuccess:
             {
                 std::string tokenStr = functions::Base64Encode(recvBuffer + 1, bytesRead - 1);
                 if (tokenStr.empty())
@@ -731,7 +728,7 @@ namespace xiloader
                         if (!tokenFile.is_open())
                         {
                             xiloader::console::output(xiloader::color::error, "Failed to write token to file.");
-                            return false;
+                            return AuthResult::Retry;
                         }
 
                         tokenFile.write((char*)&globals::g_AuthTokenBytes[0], globals::g_AuthTokenBytes.size());
@@ -741,30 +738,30 @@ namespace xiloader
                     }
                 }
 
-                return false;
+                return AuthResult::Retry;
             }
 
-            case AuthResult::GenAuthTokenError:
+            case ServerAuthResult::GenAuthTokenError:
             {
                 xiloader::console::output(xiloader::color::error, "Failed to generate auth token. Invalid login information.");
-                return false;
+                return AuthResult::Retry;
             }
 
-            case AuthResult::CustomErrorMessage:
+            case ServerAuthResult::CustomErrorMessage:
             {
                 std::string message(recvBuffer + 1, recvBuffer + bytesRead);
                 xiloader::console::output(xiloader::color::error, "%s", message);
-                return false;
+                return AuthResult::Retry;
             }
 
             default:
             {
                 xiloader::console::output(xiloader::color::error, "Unexpected server response: 0x%02X", recvBuffer[0]);
-                return false;
+                return AuthResult::Retry;
             }
         }
 
-        return false;
+        return AuthResult::Retry;
     }
 
 }; // namespace xiloader

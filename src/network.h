@@ -61,6 +61,14 @@ namespace xiloader
         ULONG  ServerAddress;
     } datasocket;
 
+    enum class AuthResult : uint8_t
+    {
+        Success        = 0x00,
+        Retry          = 0x01,
+        ConnectionLost = 0x02,
+        TokenError     = 0x03,
+    };
+
     /**
      * @brief Network class containing functions related to networking.
      */
@@ -113,7 +121,7 @@ namespace xiloader
          *
          * @return True on success, false otherwise.
          */
-        static bool AuthRequest(datasocket* sock);
+        static AuthResult AuthRequest(datasocket* sock);
     };
 
 }; // namespace xiloader
