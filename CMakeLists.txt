@@ -20,6 +20,7 @@ include(cmake/CPM.cmake)
 include(cmake/detours.cmake)
 include(cmake/argparse.cmake)
 include(cmake/mbedtls.cmake)
+include(cmake/xipivot.cmake)
 
 # Version info
 set(MAJOR_VERSION 2)
@@ -48,11 +49,20 @@ add_executable(xiloader
     src/main.cpp
     src/network.cpp
     src/network.h
+    src/pivot.cpp
+    src/pivot.h
     src/polcore.h
     ${CMAKE_CURRENT_BINARY_DIR}/src/xiloader.rc
 )
 
 set_target_properties(xiloader PROPERTIES LINK_FLAGS "/LARGEADDRESSAWARE")
+
+# Release builds ship with the third-party license notices next to xiloader.exe
+add_custom_command(TARGET xiloader POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        ${PROJECT_SOURCE_DIR}/THIRD-PARTY-NOTICES.txt
+        $<TARGET_FILE_DIR:xiloader>/THIRD-PARTY-NOTICES.txt
+)
 
 target_include_directories(xiloader PUBLIC ${PROJECT_SOURCE_DIR}/xiloader)
 
@@ -65,7 +75,8 @@ target_link_libraries(xiloader PUBLIC
 	iphlpapi
 	MbedTLS::mbedtls
 	MbedTLS::mbedcrypto
-	MbedTLS::mbedx509)
+	MbedTLS::mbedx509
+	xipivot)
 
 message(STATUS "CMAKE_VERSION: ${CMAKE_VERSION}")
 message(STATUS "CMAKE_BUILD_TYPE: ${CMAKE_BUILD_TYPE}")

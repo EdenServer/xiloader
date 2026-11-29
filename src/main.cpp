@@ -34,6 +34,7 @@ This file is part of DarkStar-server source code.
 #include "console.h"
 #include "functions.h"
 #include "helpers.h"
+#include "pivot.h"
 #include "network.h"
 
 #include "argparse/argparse.hpp"
@@ -452,6 +453,10 @@ int run(int argc, char* argv[])
     bool bUseHairpinFix = false;
     bool bHideConsole   = true;
 
+    std::vector<std::string> pivotOverlays;
+    std::string              pivotRoot;
+    bool                     bPivotDebug = false;
+
     // NOTE: .append() is used to allow multiple arguments to be passed to the same option.
     //     : Otherwise it will throw on repeated arguments (normally accidental).
 
@@ -526,6 +531,42 @@ int run(int argc, char* argv[])
         .help("Keeps the console window open after FFXI starts.")
         .append();
 
+    args.add_argument("--pivot")
+        // clang-format off
+        .action([&pivotOverlays](const std::string& value)
+        {
+            size_t start = 0;
+            while (start <= value.size())
+            {
+                size_t end = value.find(',', start);
+                if (end == std::string::npos)
+                {
+                    end = value.size();
+                }
+                if (end > start)
+                {
+                    pivotOverlays.push_back(value.substr(start, end - start));
+                }
+                start = end + 1;
+            }
+        })
+        // clang-format on
+        .help("DAT overlay folder(s) to load from the overlay root, comma separated, highest priority first.")
+        .append();
+
+    args.add_argument("--pivot-root")
+        .store_into(pivotRoot)
+        .default_value("")
+        .help("Folder holding the DAT overlays (default: DATs next to xiloader.exe).")
+        .append();
+
+    args.add_argument("--pivot-debug")
+        .implicit_value(true)
+        .store_into(bPivotDebug)
+        .default_value(false)
+        .help("Logs every DAT file redirected to an overlay.")
+        .append();
+
     try
     {
         args.parse_args(argc, argv);
@@ -571,7 +612,11 @@ int run(int argc, char* argv[])
     xiloader::console::output(xiloader::color::lightgreen, "DarkStar Boot Loader (c) 2015 DarkStar Team");
     xiloader::console::output(xiloader::color::lightgreen, "LandSandBoat Boot Loader (c) 2021-2024 LandSandBoat Team");
     xiloader::console::output(xiloader::color::lightgreen, "XI Boot Loader (c) 2025-%u InoUno (v%s)", currentYear, XILOADER_VERSION_STRING);
-    xiloader::console::output(xiloader::color::lightpurple, "Git Repo   : https://github.com/InoUno/xiloader");
+    xiloader::console::output(xiloader::color::lightcyan, "Git Repo   : https://github.com/EdenServer/xiloader");
+    xiloader::console::output(xiloader::color::lightred, "==========================================================");
+    xiloader::console::output(xiloader::color::warning, "By connecting you agree to follow Eden's rules, terms, and");
+    xiloader::console::output(xiloader::color::warning, "conditions. These can be obtained and read on");
+    xiloader::console::output(xiloader::color::warning, "Eden's Discord or website: https://edenxi.com/rules");
     xiloader::console::output(xiloader::color::lightred, "==========================================================");
 
     if (!globals::g_AuthTokenFile.empty())
@@ -634,6 +679,12 @@ int run(int argc, char* argv[])
 
         xiloader::console::output(xiloader::color::error, "Failed to detour necessary functions. Cannot continue!");
         return 1;
+    }
+
+    /* Hook DAT file access before polcore and FFXiMain are loaded, so their first reads see the overlays. */
+    if (!pivotOverlays.empty())
+    {
+        xiloader::pivot::enable(pivotRoot.empty() ? xiloader::pivot::defaultRootPath() : pivotRoot, pivotOverlays, bPivotDebug);
     }
 
     // init mbed tls
@@ -785,6 +836,8 @@ int run(int argc, char* argv[])
     mbedtls_x509_crt_free(&sslState::cacert);
 
     sslState::ca_chain = nullptr;
+
+    xiloader::pivot::disable();
 
     /* Detach detour for gethostbyname. */
     DetourTransactionBegin();

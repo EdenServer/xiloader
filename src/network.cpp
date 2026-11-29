@@ -175,7 +175,7 @@ namespace xiloader
 
         if ((mbedtls_net_connect(&sslState::server_fd, globals::g_ServerAddress.c_str(), port, MBEDTLS_NET_PROTO_TCP)) != 0)
         {
-            xiloader::console::output(xiloader::color::error, "Could not connect to server: %s:%u", globals::g_ServerAddress.c_str(), port);
+            xiloader::console::output(xiloader::color::error, "Could not connect to server: %s:%s", globals::g_ServerAddress.c_str(), port);
             return 0;
         }
 
@@ -750,7 +750,7 @@ namespace xiloader
             case ServerAuthResult::CustomErrorMessage:
             {
                 std::string message(recvBuffer + 1, recvBuffer + bytesRead);
-                xiloader::console::output(xiloader::color::error, "%s", message);
+                xiloader::console::output(xiloader::color::error, "%s", message.c_str());
                 return AuthResult::Retry;
             }
 
