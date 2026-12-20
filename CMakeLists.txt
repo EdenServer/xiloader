@@ -52,6 +52,10 @@ add_executable(xiloader
     src/pivot.cpp
     src/pivot.h
     src/polcore.h
+    src/regfile.cpp
+    src/regfile.h
+    src/registry.cpp
+    src/registry.h
     ${CMAKE_CURRENT_BINARY_DIR}/src/xiloader.rc
 )
 

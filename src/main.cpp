@@ -35,6 +35,7 @@ This file is part of DarkStar-server source code.
 #include "functions.h"
 #include "helpers.h"
 #include "pivot.h"
+#include "registry.h"
 #include "network.h"
 
 #include "argparse/argparse.hpp"
@@ -457,6 +458,8 @@ int run(int argc, char* argv[])
     std::string              pivotRoot;
     bool                     bPivotDebug = false;
 
+    std::string registryFile;
+
     // NOTE: .append() is used to allow multiple arguments to be passed to the same option.
     //     : Otherwise it will throw on repeated arguments (normally accidental).
 
@@ -567,6 +570,12 @@ int run(int argc, char* argv[])
         .help("Logs every DAT file redirected to an overlay.")
         .append();
 
+    args.add_argument("--registry")
+        .store_into(registryFile)
+        .default_value("")
+        .help("Runs the client from this .reg file (a regedit export of HKLM\\SOFTWARE\\PlayOnline*) instead of the Windows registry. Relative paths are relative to xiloader.exe.")
+        .append();
+
     try
     {
         args.parse_args(argc, argv);
@@ -642,6 +651,12 @@ int run(int argc, char* argv[])
         {
             xiloader::console::output(xiloader::color::error, "Provided auth token file was not found.");
         }
+    }
+
+    /* Answer the PlayOnline registry keys and the client's COM classes from the .reg file. */
+    if (!registryFile.empty() && !xiloader::registry::enable(registryFile, static_cast<int>(globals::g_Language)))
+    {
+        return 1;
     }
 
     /* Initialize Winsock */
@@ -838,6 +853,7 @@ int run(int argc, char* argv[])
     sslState::ca_chain = nullptr;
 
     xiloader::pivot::disable();
+    xiloader::registry::disable();
 
     /* Detach detour for gethostbyname. */
     DetourTransactionBegin();
